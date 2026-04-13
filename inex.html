@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AI MATRIX PREDICTOR VIP</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Roboto,sans-serif}
+body{background:#000;overflow:hidden;height:100vh;width:100vw;color:#fff}
+
+.game-view{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1}
+iframe{width:100%;height:100%;border:none}
+
+#dragTool{position:fixed;top:12%;left:15px;z-index:9999;display:flex;align-items:flex-start}
+.robot-img{width:75px;filter:drop-shadow(0 0 15px #00f2ff);animation:float 3s infinite;cursor:grab}
+@keyframes float{50%{transform:translateY(-12px)}}
+
+.content-box{
+background:rgba(10,15,30,0.95);
+padding:22px;border-radius:24px;
+margin-left:15px;min-width:360px;
+border:2px solid #00f2ff;
+box-shadow:0 0 40px rgba(0,242,255,0.3)
+}
+
+.header-info{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+
+select{
+background:#111;color:#00f2ff;border:1px solid #00f2ff;
+border-radius:8px;padding:4px 12px;font-size:13px
+}
+
+.prediction-panel{
+background:rgba(255,255,255,0.05);
+border-radius:18px;padding:20px;margin-bottom:15px
+}
+
+#prediction_val{
+font-size:48px;text-align:center;font-weight:900;
+min-height:80px;display:flex;align-items:center;justify-content:center
+}
+
+.matrix-status{
+display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:15px
+}
+
+.status-item{
+background:rgba(0,242,255,0.07);
+padding:10px;border-radius:12px;
+font-size:11px
+}
+
+.result-display{
+font-size:13px;letter-spacing:5px;
+max-height:70px;overflow:auto;
+background:rgba(0,0,0,0.6);
+padding:12px;border-radius:12px;text-align:center
+}
+
+.b-text{color:#ff4d4d}
+.p-text{color:#3b82f6}
+.t-text{color:#4ade80}
+.analyzing{color:#00f2ff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:0.3}}
+</style>
+</head>
+
+<body>
+
+<div class="game-view">
+<iframe src="https://www.tk88.com/home/mobile.html#/"></iframe>
+</div>
+
+<div id="dragTool">
+<img src="https://i.postimg.cc/rwkZQhxp/Robot.gif" class="robot-img" id="robotTrigger">
+
+<div class="content-box" id="mainUI">
+
+<div class="header-info">
+<span>BÀN: <select id="tableSelect" onchange="onTableChange()"></select></span>
+<span style="color:#00f2ff;"><i class="fas fa-microchip"></i> TOOL BCR</span>
+</div>
+
+<div class="prediction-panel">
+<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:8px">
+<span>PHIÊN: <b id="next_round">#--</b></span>
+<span>AI-STATE: <b id="z_val">0.00</b></span>
+</div>
+
+<div id="prediction_val" class="analyzing">KHỞI ĐỘNG  AI...</div>
+
+<div class="matrix-status">
+<div class="status-item">Độ tin cậy: <b id="markov_val">0%</b></div>
+<div class="status-item">Thế Cầu: <b id="pattern_val">--</b></div>
+<div class="status-item">Trạng thái: <b id="advice_val">--</b></div>
+<div class="status-item">Kelly: <b id="kelly_bet">0%</b></div>
+</div>
+</div>
+
+<div id="val_result" class="result-display"></div>
+
+</div>
+</div>
+
+<script>
+
+/* ================= AI MỚI ================= */
+class MatrixEngine{
+constructor(){
+this.history=[];
+this.model=this.load();
+this.lastSide=null;
+}
+
+load(){
+let d=localStorage.getItem("AI_MATRIX");
+return d?JSON.parse(d):{bias:0,win:0,lose:0};
+}
+
+save(){
+localStorage.setItem("AI_MATRIX",JSON.stringify(this.model));
+}
+
+setHistory(raw){
+this.history=raw.toUpperCase().replace(/[^BP]/g,'').split('');
+}
+
+/* MARKOV */
+getMarkov(){
+let c={B:0,P:0};
+let last=this.history.slice(-3).join('');
+
+for(let i=0;i<this.history.length-3;i++){
+let seq=this.history.slice(i,i+3).join('');
+if(seq===last){
+c[this.history[i+3]]++;
+}
+}
+
+let t=c.B+c.P;
+return t?c.B/t:0.5;
+}
+
+/* PATTERN */
+getPattern(){
+let map={};
+
+for(let l=3;l<=5;l++){
+for(let i=0;i<this.history.length-l;i++){
+let k=this.history.slice(i,i+l).join('');
+let n=this.history[i+l];
+
+if(!map[k])map[k]={B:0,P:0};
+map[k][n]++;
+}
+}
+
+let cur=this.history.slice(-4).join('');
+let d=map[cur];
+if(!d)return 0.5;
+
+let t=d.B+d.P;
+return t?d.B/t:0.5;
+}
+
+/* ENTROPY */
+getEntropy(){
+let b=this.history.filter(x=>x==='B').length;
+let p=this.history.length-b;
+
+let pb=b/this.history.length;
+let pp=p/this.history.length;
+
+const H=x=>x===0?0:-x*Math.log2(x);
+return H(pb)+H(pp);
+}
+
+/* TREND */
+getTrend(){
+let h=this.history.slice(-10);
+let s=1;
+for(let i=h.length-1;i>0;i--){
+if(h[i]===h[i-1])s++;
+else break;
+}
+return s;
+}
+
+/* PREDICT */
+predict(){
+if(this.history.length<10)return null;
+
+let p=(this.getMarkov()*0.6)+(this.getPattern()*0.4);
+
+let trend=this.getTrend();
+if(trend>=4){
+let last=this.history[this.history.length-1];
+p=(p*0.7)+(last==='B'?0.3:0);
+}
+
+let entropy=this.getEntropy();
+if(entropy>0.95){
+p=0.5+(p-0.5)*0.5;
+}
+
+p+=this.model.bias;
+
+let side=p>=0.5?'B':'P';
+let conf=Math.abs(p-0.5)*200;
+
+let advice="QUAN SÁT";
+if(conf>20)advice="VÀO LỆNH";
+if(conf>35)advice="CHỐT MẠNH";
+
+return{
+decision:side==='B'?'BANKER':'PLAYER',
+side,
+confidence:conf.toFixed(1),
+zScore:entropy.toFixed(2),
+pattern:trend>=4?"BỆT":(entropy>0.95?"LOẠN":"CẦU"),
+advice,
+kelly:(Math.max(0,(p-0.5))*100).toFixed(1)
+};
+}
+
+/* LEARN */
+learn(win){
+if(win){this.model.bias+=0.01;this.model.win++}
+else{this.model.bias-=0.01;this.model.lose++}
+
+if(this.model.bias>0.15)this.model.bias=0.15;
+if(this.model.bias<-0.15)this.model.bias=-0.15;
+
+this.save();
+}
+}
+
+/* ================= APP ================= */
+
+const engine=new MatrixEngine();
+let lastRawData="";
+let currentTable="";
+
+async function updateAI(){
+try{
+const sel=document.getElementById("tableSelect");
+const selected=sel.value;
+
+const api="https://api.allorigins.win/get?url="+encodeURIComponent("https://toolbcr.com/baccarat/tables.php?action=get_data&id=1");
+const res=await fetch(api);
+const json=await res.json();
+const data=JSON.parse(json.contents);
+
+if(sel.options.length===0){
+sel.innerHTML=data.map(t=>`<option value="${t.table_name}">${t.table_name}</option>`).join('');
+currentTable=sel.value;
+}
+
+const table=data.find(t=>t.table_name===selected);
+if(!table)return;
+
+/* LEARN */
+if(lastRawData && engine.lastSide){
+let last=lastRawData.slice(-1);
+engine.learn(engine.lastSide===last);
+}
+
+if(table.result!==lastRawData){
+lastRawData=table.result;
+
+engine.setHistory(table.result);
+let r=engine.predict();
+if(!r)return;
+
+engine.lastSide=r.side;
+
+let v=document.getElementById("prediction_val");
+v.innerText=r.decision;
+v.style.color=r.side==='B'?'#ff4d4d':'#3b82f6';
+
+document.getElementById("markov_val").innerText=r.confidence+"%";
+document.getElementById("z_val").innerText=r.zScore;
+document.getElementById("pattern_val").innerText=r.pattern;
+document.getElementById("advice_val").innerText=r.advice;
+document.getElementById("kelly_bet").innerText=r.kelly+"%";
+document.getElementById("next_round").innerText="#"+(table.result.length+1);
+
+document.getElementById("val_result").innerHTML=
+table.result.split('').map(c=>{
+let cls=c==='B'?'b-text':(c==='P'?'p-text':'t-text');
+return `<span class="${cls}">${c}</span>`;
+}).join(' ');
+}
+
+}catch(e){}
+}
+
+/* FIX lỗi onTableChange */
+function onTableChange(){
+lastRawData="";
+document.getElementById("prediction_val").innerHTML=`<span class="analyzing">ĐANG CHUYỂN BÀN</span>`;
+updateAI();
+}
+
+/* DRAG */
+let tool=document.getElementById("dragTool");
+let x=0,y=0,drag=false,ox,oy;
+
+tool.onpointerdown=e=>{drag=true;ox=e.clientX-x;oy=e.clientY-y};
+document.onpointermove=e=>{
+if(drag){
+x=e.clientX-ox;y=e.clientY-oy;
+tool.style.transform=`translate(${x}px,${y}px)`
+}};
+document.onpointerup=()=>drag=false;
+
+/* TOGGLE */
+document.getElementById("robotTrigger").onclick=()=>{
+let box=document.getElementById("mainUI");
+box.style.display=box.style.display==="none"?"block":"none";
+};
+
+/* LOOP */
+setInterval(updateAI,2000);
+updateAI();
+
+</script>
+
+</body>
+</html> 
